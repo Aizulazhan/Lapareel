@@ -1,0 +1,308 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.get('admin', false) == true;
+    }
+
+    function validFood(data) {
+      return data.foodId is string
+        && exists(/databases/$(database)/documents/FoodCatalog/$(data.foodId))
+        && get(/databases/$(database)/documents/FoodCatalog/$(data.foodId)).data.active == true
+        && data.dishName == get(/databases/$(database)/documents/FoodCatalog/$(data.foodId)).data.name
+        && data.category == get(/databases/$(database)/documents/FoodCatalog/$(data.foodId)).data.category;
+    }
+
+    match /FoodCatalog/{foodId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /Users/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userId == userId
+        && request.resource.data.keys().hasOnly([
+          'userId', 'email', 'displayName', 'profileImageUrl', 'createdAt', 'bio', 'username'
+        ]);
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userId == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'email', 'displayName', 'profileImageUrl', 'bio', 'username'
+        ]);
+      allow delete: if false;
+    }
+
+    match /Users/{userId}/NotificationReads/{notificationId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['readAt'])
+        && request.resource.data.readAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
+    match /Users/{userId}/PushTokens/{tokenId} {
+      allow read, delete: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['token', 'updatedAt'])
+        && request.resource.data.token is string
+        && request.resource.data.token.size() > 0
+        && request.resource.data.token.size() < 4096
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /Profiles/{userId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userId == userId
+        && request.resource.data.keys().hasOnly([
+          'userId', 'displayName', 'profileImageUrl', 'bio'
+        ]);
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userId == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'profileImageUrl', 'bio'
+        ]);
+      allow delete: if false;
+    }
+
+    match /Follows/{followId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.followerId == request.auth.uid
+        && request.resource.data.followingId is string
+        && request.resource.data.followingId != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.followingId
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+          'followerId', 'followingId', 'createdAt'
+        ]);
+      allow update: if false;
+      allow delete: if signedIn()
+        && resource.data.followerId == request.auth.uid;
+    }
+
+    match /Videos/{videoId} {
+      allow update: if isAdmin()
+        && !(resource.data.get('moderationStatus', 'pending') in ['approved', 'rejected'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'moderationStatus', 'moderationReason', 'moderationModel',
+          'moderatedBy', 'moderatedAt', 'reviewToken', 'reviewLeaseUntil', 'foodId', 'dishName', 'category'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['foodId', 'dishName', 'category']) || validFood(request.resource.data))
+        && request.resource.data.moderationStatus in ['approved', 'rejected']
+        && (request.resource.data.moderationStatus != 'approved' || validFood(request.resource.data))
+        && request.resource.data.moderationModel == 'human-review'
+        && request.resource.data.moderatedBy == request.auth.uid
+        && request.resource.data.moderatedAt == request.time
+        && request.resource.data.moderationReason is string
+        && (
+          request.resource.data.moderationStatus == 'approved' && request.resource.data.moderationReason == ''
+          || request.resource.data.moderationStatus == 'rejected' && request.resource.data.moderationReason in [
+            'Non-food related', 'Community guidelines violation', 'Inappropriate content',
+            'Spam or misleading content', 'Duplicate upload'
+          ]
+        )
+        && !('reviewToken' in request.resource.data)
+        && !('reviewLeaseUntil' in request.resource.data);
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uploaderId == request.auth.uid
+        && request.resource.data.videoId == videoId
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.description is string
+        && request.resource.data.category is string
+        && validFood(request.resource.data)
+        && (!('dishName' in request.resource.data) || (
+          request.resource.data.dishName is string && request.resource.data.dishName.size() <= 80
+        ))
+        && request.resource.data.videoUrl is string
+        && request.resource.data.likesCount == 0
+        && request.resource.data.moderationStatus == 'pending'
+        && request.resource.data.uploadDate is timestamp
+        && request.resource.data.keys().hasOnly([
+          'videoId', 'uploaderId', 'uploaderName', 'title', 'description',
+          'category', 'videoUrl', 'thumbnailUrl', 'likesCount', 'uploadDate', 'moderationStatus', 'dishName', 'foodId'
+        ]);
+      allow update: if signedIn()
+        && resource.data.uploaderId == request.auth.uid
+        && request.resource.data.uploaderId == resource.data.uploaderId
+        && request.resource.data.videoId == resource.data.videoId
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['foodId', 'dishName', 'category']) || (
+          resource.data.get('moderationStatus', 'pending') == 'pending' && validFood(request.resource.data)
+        ))
+        && (!('dishName' in request.resource.data) || (
+          request.resource.data.dishName is string && request.resource.data.dishName.size() <= 80
+        ))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'thumbnailUrl', 'uploaderName', 'dishName', 'foodId'
+        ]);
+      allow delete: if signedIn()
+        && resource.data.uploaderId == request.auth.uid;
+    }
+
+    match /Comments/{commentId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.videoId is string
+        && request.resource.data.userName is string
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 300
+        && request.resource.data.createdAt == request.time
+        && (!('parentId' in request.resource.data) || (
+          request.resource.data.parentId is string
+          && get(/databases/$(database)/documents/Comments/$(request.resource.data.parentId)).data.videoId == request.resource.data.videoId
+          && !('parentId' in get(/databases/$(database)/documents/Comments/$(request.resource.data.parentId)).data)
+          && get(/databases/$(database)/documents/Comments/$(request.resource.data.parentId)).data.get('deleted', false) == false
+        ))
+        && (!('replyToName' in request.resource.data) || request.resource.data.replyToName is string)
+        && request.resource.data.keys().hasOnly([
+          'videoId', 'userId', 'userName', 'text', 'createdAt', 'parentId', 'replyToName'
+        ]);
+      // Keep a tombstone so deleting a parent never deletes another user's reply.
+      allow update: if signedIn() && (resource.data.userId == request.auth.uid || (
+          resource.data.get('parentId', '') != ''
+          && get(/databases/$(database)/documents/Comments/$(resource.data.parentId)).data.userId == request.auth.uid
+          && get(/databases/$(database)/documents/Comments/$(resource.data.parentId)).data.get('deleted', false) == true
+        ))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'text', 'userName', 'replyToName'])
+        && request.resource.data.deleted == true
+        && request.resource.data.text == ''
+        && request.resource.data.userName == ''
+        && request.resource.data.replyToName == '';
+      allow delete: if false;
+    }
+
+    // A like is also the author's notification: one document per user/comment.
+    match /CommentLikes/{likeId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.commentId is string
+        && likeId == request.resource.data.commentId + '_' + request.auth.uid
+        && request.resource.data.actorName is string
+        && request.resource.data.read == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.recipientId == get(/databases/$(database)/documents/Comments/$(request.resource.data.commentId)).data.userId
+        && request.resource.data.videoId == get(/databases/$(database)/documents/Comments/$(request.resource.data.commentId)).data.videoId
+        && get(/databases/$(database)/documents/Comments/$(request.resource.data.commentId)).data.get('deleted', false) == false
+        && request.resource.data.keys().hasOnly(['commentId', 'videoId', 'recipientId', 'actorId', 'actorName', 'read', 'createdAt']);
+      allow update: if signedIn() && resource.data.recipientId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read == true;
+      allow delete: if signedIn() && resource.data.actorId == request.auth.uid;
+    }
+
+    match /VideoLikes/{likeId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
+        && request.resource.data.videoId is string
+        && likeId == request.resource.data.videoId + '_' + request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['videoId', 'userId', 'createdAt']);
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if false;
+    }
+    match /VideoShares/{shareId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
+        && request.resource.data.videoId is string && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['videoId', 'userId', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    match /Restaurants/{restaurantId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /{path=**}/menuItems/{menuItemId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /Orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.orderId == orderId
+        && request.resource.data.restaurantId is string
+        && request.resource.data.restaurantName is string
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.subtotal is number
+        && request.resource.data.deliveryFee is number
+        && request.resource.data.promoDiscount is number
+        && request.resource.data.totalAmount is number
+        && request.resource.data.status == 'Confirmed'
+        && request.resource.data.isDemo == true
+        && request.resource.data.paymentMethod in ['demo-card', 'demo-online-banking']
+        && request.resource.data.paymentStatus == 'simulated'
+        && (!('fulfilmentMethod' in request.resource.data) || request.resource.data.fulfilmentMethod in ['pickup', 'delivery'])
+        && (!('fulfilmentMethod' in request.resource.data) || (
+          request.resource.data.fulfilmentMethod == 'pickup' && request.resource.data.deliveryFee == 0
+          || request.resource.data.fulfilmentMethod == 'delivery' && request.resource.data.deliveryFee == 2
+        ))
+        && request.resource.data.orderDate is timestamp
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'userId', 'restaurantId', 'restaurantName', 'items',
+          'subtotal', 'deliveryFee', 'promoDiscount', 'totalAmount', 'status',
+          'orderDate', 'isDemo', 'paymentMethod', 'paymentStatus', 'fulfilmentMethod'
+        ]);
+      allow read: if signedIn()
+        && resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /Interactions/{interactionId} {
+      allow read: if signedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.videoId is string
+        && request.resource.data.watchDuration is int
+        && request.resource.data.watchDuration >= 0
+        && request.resource.data.completionRate is float
+        && request.resource.data.completionRate >= 0
+        && request.resource.data.completionRate <= 1
+        && request.resource.data.liked is bool
+        && request.resource.data.saved is bool
+        && request.resource.data.comment is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+          'userId', 'videoId', 'watchDuration', 'completionRate',
+          'liked', 'saved', 'comment', 'createdAt', 'updatedAt'
+        ]);
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.videoId == resource.data.videoId
+        && request.resource.data.watchDuration is int
+        && request.resource.data.watchDuration >= 0
+        && request.resource.data.completionRate is float
+        && request.resource.data.completionRate >= 0
+        && request.resource.data.completionRate <= 1
+        && request.resource.data.liked is bool
+        && request.resource.data.saved is bool
+        && request.resource.data.comment is string
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+          'userId', 'videoId', 'watchDuration', 'completionRate',
+          'liked', 'saved', 'comment', 'createdAt', 'updatedAt'
+        ]);
+      allow delete: if signedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+  }
+}

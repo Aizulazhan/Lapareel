@@ -1,0 +1,30 @@
+{
+  "functions": [{"source": "functions", "codebase": "food-moderation", "ignore": ["node_modules", "test", "*.log", ".env*", ".secret*"]}],
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "lapareel",
+          "appId": "1:1066203989293:android:d78c589e3df53d731b7fa4",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "lapareel",
+          "configurations": {
+            "android": "1:1066203989293:android:d78c589e3df53d731b7fa4",
+            "ios": "1:1066203989293:ios:7722e5df3bf067611b7fa4"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Local administrator setup for Firebase test accounts using Supabase Storage",
+  "dependencies": {"firebase-admin": "^13.0.0"}
+}

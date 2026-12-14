@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "1066203989293",
+    "firebase_url": "https://lapareel-default-rtdb.firebaseio.com",
+    "project_id": "lapareel",
+    "storage_bucket": "lapareel.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1066203989293:android:d78c589e3df53d731b7fa4",
+        "android_client_info": {
+          "package_name": "com.lapareel.lapareel"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCF3fa8m37CN-y3fMz53r3zwTLS8beDnIc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

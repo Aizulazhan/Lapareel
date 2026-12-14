@@ -1,0 +1,31 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "Videos", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath": "moderationStatus", "order": "ASCENDING"}, {"fieldPath": "foodId", "order": "ASCENDING"}, {"fieldPath": "uploadDate", "order": "DESCENDING"}]
+    },
+    {
+      "collectionGroup": "Videos", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath": "moderationStatus", "order": "ASCENDING"}, {"fieldPath": "uploadDate", "order": "DESCENDING"}]
+    },
+    {
+      "collectionGroup": "Videos", "queryScope": "COLLECTION",
+      "fields": [{"fieldPath": "moderationStatus", "order": "ASCENDING"}, {"fieldPath": "uploaderId", "order": "ASCENDING"}, {"fieldPath": "uploadDate", "order": "DESCENDING"}]
+    },
+    {
+      "collectionGroup": "Videos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "uploaderId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "uploadDate",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
